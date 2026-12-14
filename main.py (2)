@@ -1,0 +1,324 @@
+
+import ast
+import math
+import operator
+
+from kivy.app import App
+from kivy.metrics import dp
+from kivy.core.window import Window
+from kivy.uix.boxlayout import BoxLayout
+from kivy.uix.gridlayout import GridLayout
+from kivy.uix.button import Button
+from kivy.uix.label import Label
+from kivy.uix.textinput import TextInput
+from kivy.uix.popup import Popup
+from kivy.graphics import Color, RoundedRectangle
+
+Window.clearcolor = (0.035, 0.045, 0.065, 1)
+
+class ProCalculator(App):
+
+    def build(self):
+        self.angle_mode = "DEG"
+        self.history = []
+        self.expression = ""
+
+        root = BoxLayout(
+            orientation="vertical",
+            padding=dp(12),
+            spacing=dp(9)
+        )
+
+        title = Label(
+            text="[b]PRO CALCULATOR[/b]",
+            markup=True,
+            font_size="25sp",
+            color=(0.2, 0.85, 1, 1),
+            size_hint_y=None,
+            height=dp(45)
+        )
+        root.add_widget(title)
+
+        self.display = TextInput(
+            text="",
+            readonly=True,
+            multiline=False,
+            halign="right",
+            font_size="32sp",
+            foreground_color=(1, 1, 1, 1),
+            background_color=(0.08, 0.10, 0.15, 1),
+            size_hint_y=None,
+            height=dp(90)
+        )
+        root.add_widget(self.display)
+
+        self.result = Label(
+            text="0",
+            font_size="27sp",
+            color=(0.2, 0.9, 0.65, 1),
+            halign="right",
+            size_hint_y=None,
+            height=dp(45)
+        )
+        root.add_widget(self.result)
+
+        top = BoxLayout(
+            size_hint_y=None,
+            height=dp(48),
+            spacing=dp(7)
+        )
+
+        self.mode_btn = Button(
+            text="DEG",
+            background_color=(0.05, 0.55, 0.75, 1)
+        )
+        self.mode_btn.bind(on_press=self.toggle_mode)
+        top.add_widget(self.mode_btn)
+
+        history_btn = Button(
+            text="HISTORY",
+            background_color=(0.3, 0.35, 0.5, 1)
+        )
+        history_btn.bind(on_press=self.show_history)
+        top.add_widget(history_btn)
+
+        root.add_widget(top)
+
+        buttons = [
+            ["sin", "cos", "tan", "log", "ln"],
+            ["√", "x²", "^", "π", "e"],
+            ["(", ")", "C", "DEL", "÷"],
+            ["7", "8", "9", "%", "×"],
+            ["4", "5", "6", "-", "+"],
+            ["1", "2", "3", "!", "Ans"],
+            ["0", ".", "00", "=", "AC"]
+        ]
+
+        grid = GridLayout(
+            cols=5,
+            spacing=dp(7),
+            padding=dp(2)
+        )
+
+        for row in buttons:
+            for value in row:
+                btn = Button(
+                    text=value,
+                    font_size="19sp",
+                    bold=True,
+                    background_normal="",
+                    background_color=self.button_color(value),
+                    color=(1, 1, 1, 1)
+                )
+                btn.bind(on_press=self.on_button)
+                grid.add_widget(btn)
+
+        root.add_widget(grid)
+        return root
+
+    def button_color(self, value):
+        if value == "=":
+            return (0.0, 0.55, 0.38, 1)
+        if value in ["C", "AC", "DEL"]:
+            return (0.65, 0.18, 0.22, 1)
+        if value in ["+", "-", "×", "÷", "^", "%"]:
+            return (0.12, 0.32, 0.52, 1)
+        if value in ["sin", "cos", "tan", "log", "ln",
+                     "√", "x²", "π", "e", "!"]:
+            return (0.23, 0.27, 0.39, 1)
+        return (0.11, 0.14, 0.20, 1)
+
+    def toggle_mode(self, instance):
+        self.angle_mode = (
+            "RAD" if self.angle_mode == "DEG" else "DEG"
+        )
+        instance.text = self.angle_mode
+
+    def on_button(self, instance):
+        value = instance.text
+
+        if value == "AC":
+            self.expression = ""
+            self.display.text = ""
+            self.result.text = "0"
+            return
+
+        if value == "C":
+            self.expression = ""
+            self.display.text = ""
+            self.result.text = "0"
+            return
+
+        if value == "DEL":
+            self.expression = self.expression[:-1]
+            self.display.text = self.expression
+            return
+
+        if value == "=":
+            self.calculate()
+            return
+
+        if value == "Ans":
+            if self.history:
+                self.expression += str(self.history[-1][1])
+        elif value == "π":
+            self.expression += "pi"
+        elif value == "e":
+            self.expression += "e"
+        elif value == "sin":
+            self.expression += "sin("
+        elif value == "cos":
+            self.expression += "cos("
+        elif value == "tan":
+            self.expression += "tan("
+        elif value == "log":
+            self.expression += "log("
+        elif value == "ln":
+            self.expression += "ln("
+        elif value == "√":
+            self.expression += "sqrt("
+        elif value == "x²":
+            self.expression += "**2"
+        elif value == "^":
+            self.expression += "**"
+        elif value == "×":
+            self.expression += "*"
+        elif value == "÷":
+            self.expression += "/"
+        elif value == "!":
+            self.expression += "!"
+        elif value == "%":
+            self.expression += "/100"
+        else:
+            self.expression += value
+
+        self.display.text = self.expression
+
+    def safe_calculate(self, expression):
+        functions = {
+            "sin": lambda x: math.sin(
+                math.radians(x) if self.angle_mode == "DEG" else x
+            ),
+            "cos": lambda x: math.cos(
+                math.radians(x) if self.angle_mode == "DEG" else x
+            ),
+            "tan": lambda x: math.tan(
+                math.radians(x) if self.angle_mode == "DEG" else x
+            ),
+            "sqrt": math.sqrt,
+            "log": math.log10,
+            "ln": math.log,
+            "abs": abs
+        }
+
+        constants = {
+            "pi": math.pi,
+            "e": math.e
+        }
+
+        operators = {
+            ast.Add: operator.add,
+            ast.Sub: operator.sub,
+            ast.Mult: operator.mul,
+            ast.Div: operator.truediv,
+            ast.Pow: operator.pow,
+            ast.Mod: operator.mod,
+            ast.USub: operator.neg,
+            ast.UAdd: operator.pos
+        }
+
+        def evaluate(node):
+            if isinstance(node, ast.Expression):
+                return evaluate(node.body)
+
+            if isinstance(node, ast.Constant):
+                if type(node.value) in (int, float):
+                    return node.value
+                raise ValueError("Invalid number")
+
+            if isinstance(node, ast.BinOp):
+                op = operators.get(type(node.op))
+                if op is None:
+                    raise ValueError("Invalid operator")
+                return op(evaluate(node.left), evaluate(node.right))
+
+            if isinstance(node, ast.UnaryOp):
+                op = operators.get(type(node.op))
+                if op is None:
+                    raise ValueError("Invalid operation")
+                return op(evaluate(node.operand))
+
+            if isinstance(node, ast.Name):
+                if node.id in constants:
+                    return constants[node.id]
+                raise ValueError("Unknown value")
+
+            if isinstance(node, ast.Call):
+                if not isinstance(node.func, ast.Name):
+                    raise ValueError("Invalid function")
+                name = node.func.id
+                if name not in functions or len(node.args) != 1:
+                    raise ValueError("Invalid function")
+                return functions[name](evaluate(node.args[0]))
+
+            raise ValueError("Invalid expression")
+
+        tree = ast.parse(expression, mode="eval")
+        result = evaluate(tree)
+
+        if not math.isfinite(result):
+            raise ValueError("Result is not finite")
+
+        return result
+
+    def calculate(self):
+        try:
+            answer = self.safe_calculate(self.expression)
+            shown = f"{answer:.10g}"
+            self.result.text = "= " + shown
+
+            self.history.append((self.expression, shown))
+        except Exception:
+            self.result.text = "Math Error"
+
+    def show_history(self, instance):
+        content = BoxLayout(
+            orientation="vertical",
+            spacing=dp(8),
+            padding=dp(10)
+        )
+
+        history_text = "\n".join(
+            f"{exp} = {ans}"
+            for exp, ans in reversed(self.history[-30:])
+        )
+
+        if not history_text:
+            history_text = "No calculations yet"
+
+        label = Label(
+            text=history_text,
+            font_size="16sp",
+            color=(1, 1, 1, 1)
+        )
+        content.add_widget(label)
+
+        close = Button(
+            text="CLOSE",
+            size_hint_y=None,
+            height=dp(45)
+        )
+        content.add_widget(close)
+
+        popup = Popup(
+            title="Calculation History",
+            content=content,
+            size_hint=(0.9, 0.8)
+        )
+
+        close.bind(on_press=popup.dismiss)
+        popup.open()
+
+
+if __name__ == "__main__":
+    ProCalculator().run()
